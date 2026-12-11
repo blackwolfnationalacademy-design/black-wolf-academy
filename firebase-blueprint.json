@@ -1,0 +1,581 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user account and RBAC role assignment.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "role": {
+          "type": "string",
+          "enum": ["GENERAL_MANAGER", "FINANCIAL_ADMIN", "ACADEMY_ADMIN", "COACH", "ATHLETE", "PARENT"]
+        },
+        "accountStatus": {
+          "type": "string",
+          "enum": ["ACTIVE", "SUSPENDED", "PENDING"]
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "enum": ["ar", "en"]
+        },
+        "academyBranchId": { "type": "string" },
+        "photoUri": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "displayName", "email", "role", "accountStatus", "preferredLanguage", "academyBranchId", "createdAt"]
+    },
+    "AdminRoleRecord": {
+      "title": "AdminRoleRecord",
+      "description": "Authoritative staff role registry controlled by General Manager.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "role": {
+          "type": "string",
+          "enum": ["GENERAL_MANAGER", "FINANCIAL_ADMIN", "ACADEMY_ADMIN", "COACH"]
+        },
+        "activeFlag": { "type": "boolean" },
+        "grantedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "activeFlag", "grantedByUid", "createdAt"]
+    },
+    "Member": {
+      "title": "Member",
+      "description": "Athlete registration, membership status, belt rank, and credential references.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "guardianUid": { "type": "string" },
+        "membershipNumber": { "type": "string" },
+        "fullName": { "type": "string" },
+        "dateOfBirth": { "type": "string" },
+        "photoUri": { "type": "string" },
+        "address": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "emergencyContact": { "type": "string" },
+        "guardianName": { "type": "string" },
+        "guardianPhone": { "type": "string" },
+        "medicalCertificateRef": { "type": "string" },
+        "experienceYears": { "type": "integer" },
+        "martialArtsExperience": { "type": "string" },
+        "beltLevel": { "type": "string" },
+        "trainingCategory": { "type": "string" },
+        "groupId": { "type": "string" },
+        "membershipStatus": {
+          "type": "string",
+          "enum": ["PENDING", "ACTIVE", "EXPIRED", "SUSPENDED", "INACTIVE"]
+        },
+        "registrationDate": { "type": "string" },
+        "expirationDate": { "type": "string" },
+        "nfcCardUid": { "type": "string" },
+        "nfcCardStatus": {
+          "type": "string",
+          "enum": ["UNISSUED", "ACTIVE", "SUSPENDED", "REVOKED"]
+        },
+        "qrTokenSeed": { "type": "string" },
+        "biometricConsentGiven": { "type": "boolean" },
+        "biometricConsentDate": { "type": "string" },
+        "facialEnrolled": { "type": "boolean" },
+        "insideAcademy": { "type": "boolean" },
+        "academyBranchId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "membershipNumber", "fullName", "dateOfBirth", "address", "phone", "email", "emergencyContact", "experienceYears", "martialArtsExperience", "beltLevel", "trainingCategory", "groupId", "membershipStatus", "registrationDate", "expirationDate", "nfcCardStatus", "qrTokenSeed", "biometricConsentGiven", "facialEnrolled", "insideAcademy", "academyBranchId", "createdAt"]
+    },
+    "NfcCredential": {
+      "title": "NfcCredential",
+      "description": "Physical and mobile NFC smart card credentials without exposing PII.",
+      "type": "object",
+      "properties": {
+        "memberId": { "type": "string" },
+        "userId": { "type": "string" },
+        "membershipNumber": { "type": "string" },
+        "cardUid": { "type": "string" },
+        "credentialType": { "type": "string", "enum": ["PHYSICAL_NFC", "MOBILE_HCE"] },
+        "status": { "type": "string", "enum": ["ACTIVE", "SUSPENDED", "REVOKED", "LOST"] },
+        "issuedByUid": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberId", "userId", "membershipNumber", "cardUid", "credentialType", "status", "issuedByUid", "createdAt"]
+    },
+    "FacialCredential": {
+      "title": "FacialCredential",
+      "description": "CNDP Law 09-08 compliant biometric consent and encrypted terminal reference.",
+      "type": "object",
+      "properties": {
+        "memberId": { "type": "string" },
+        "userId": { "type": "string" },
+        "consentSigned": { "type": "boolean" },
+        "cndpNoticeVersion": { "type": "string" },
+        "encryptedTemplateRef": { "type": "string" },
+        "terminalId": { "type": "string" },
+        "status": { "type": "string", "enum": ["CONSENT_PENDING", "ENROLLED", "REVOKED", "DELETED"] },
+        "retentionExpiresAt": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberId", "userId", "consentSigned", "cndpNoticeVersion", "encryptedTemplateRef", "terminalId", "status", "retentionExpiresAt", "createdAt"]
+    },
+    "AccessDevice": {
+      "title": "AccessDevice",
+      "description": "Registered physical NFC reader, facial recognition terminal, or electronic door controller.",
+      "type": "object",
+      "properties": {
+        "deviceName": { "type": "string" },
+        "entranceName": { "type": "string" },
+        "deviceType": { "type": "string", "enum": ["NFC_READER", "FACIAL_TERMINAL", "DOOR_CONTROLLER"] },
+        "hardwareStatus": { "type": "string", "enum": ["ONLINE", "OFFLINE_CACHE", "MAINTENANCE", "EMERGENCY_OPEN"] },
+        "lastHeartbeat": { "type": "string" },
+        "firmwareVersion": { "type": "string" },
+        "academyBranchId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["deviceName", "entranceName", "deviceType", "hardwareStatus", "lastHeartbeat", "firmwareVersion", "academyBranchId", "createdAt"]
+    },
+    "AccessLog": {
+      "title": "AccessLog",
+      "description": "Immutable entrance access control audit event.",
+      "type": "object",
+      "properties": {
+        "memberId": { "type": "string" },
+        "userId": { "type": "string" },
+        "memberName": { "type": "string" },
+        "membershipNumber": { "type": "string" },
+        "accessMethod": { "type": "string", "enum": ["NFC_CARD", "MOBILE_QR", "MOBILE_NFC", "FACIAL_TERMINAL", "ADMIN_OVERRIDE"] },
+        "decision": { "type": "string", "enum": ["GRANTED", "DENIED"] },
+        "reason": { "type": "string" },
+        "entranceId": { "type": "string" },
+        "deviceId": { "type": "string" },
+        "offlineAuthorized": { "type": "boolean" },
+        "eventDirection": { "type": "string", "enum": ["ENTRY", "EXIT"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberId", "userId", "memberName", "membershipNumber", "accessMethod", "decision", "reason", "entranceId", "deviceId", "offlineAuthorized", "eventDirection", "createdAt"]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Financial transaction record and payment status.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "memberId": { "type": "string" },
+        "memberName": { "type": "string" },
+        "transactionCode": { "type": "string" },
+        "category": { "type": "string", "enum": ["ANNUAL_MEMBERSHIP", "MONTHLY_TRAINING", "SPECIAL_TRAINING", "EQUIPMENT_GEAR", "OTHER"] },
+        "amount": { "type": "number" },
+        "currency": { "type": "string" },
+        "paymentMethod": { "type": "string", "enum": ["CASH", "CARD_POS", "BANK_TRANSFER", "ONLINE_GATEWAY"] },
+        "paymentStatus": { "type": "string", "enum": ["PENDING", "PAID", "FAILED", "REFUNDED"] },
+        "dueDate": { "type": "string" },
+        "paidDate": { "type": "string" },
+        "recordedByUid": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "memberId", "memberName", "transactionCode", "category", "amount", "currency", "paymentMethod", "paymentStatus", "dueDate", "recordedByUid", "createdAt"]
+    },
+    "TrainingGroup": {
+      "title": "TrainingGroup",
+      "description": "Training class / martial arts discipline group.",
+      "type": "object",
+      "properties": {
+        "nameAr": { "type": "string" },
+        "nameEn": { "type": "string" },
+        "discipline": { "type": "string", "enum": ["WUSHU_SANDA", "TAOLU", "SELF_DEFENSE", "YOUTH_WARRIORS"] },
+        "coachUid": { "type": "string" },
+        "coachName": { "type": "string" },
+        "skillLevel": { "type": "string" },
+        "maxParticipants": { "type": "integer" },
+        "memberCount": { "type": "integer" },
+        "academyBranchId": { "type": "string" },
+        "groupStatus": { "type": "string", "enum": ["ACTIVE", "SUSPENDED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nameAr", "nameEn", "discipline", "coachUid", "coachName", "skillLevel", "maxParticipants", "memberCount", "academyBranchId", "createdAt"]
+    },
+    "TrainingSession": {
+      "title": "TrainingSession",
+      "description": "Scheduled training session on academy calendar.",
+      "type": "object",
+      "properties": {
+        "groupId": { "type": "string" },
+        "groupName": { "type": "string" },
+        "title": { "type": "string" },
+        "discipline": { "type": "string" },
+        "coachUid": { "type": "string" },
+        "coachName": { "type": "string" },
+        "location": { "type": "string" },
+        "dayOfWeek": { "type": "integer" },
+        "sessionDate": { "type": "string" },
+        "startTime": { "type": "string" },
+        "endTime": { "type": "string" },
+        "skillLevel": { "type": "string" },
+        "maxParticipants": { "type": "integer" },
+        "recurring": { "type": "boolean" },
+        "sessionStatus": { "type": "string", "enum": ["SCHEDULED", "CANCELLED", "COMPLETED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["groupId", "groupName", "title", "discipline", "coachUid", "coachName", "location", "dayOfWeek", "sessionDate", "startTime", "endTime", "skillLevel", "maxParticipants", "recurring", "sessionStatus", "createdAt"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Training session attendance entry distinct from entrance access.",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string" },
+        "sessionTitle": { "type": "string" },
+        "groupId": { "type": "string" },
+        "memberId": { "type": "string" },
+        "userId": { "type": "string" },
+        "memberName": { "type": "string" },
+        "attendanceDate": { "type": "string" },
+        "status": { "type": "string", "enum": ["PRESENT", "ABSENT", "EXCUSED", "LATE"] },
+        "checkInMethod": { "type": "string", "enum": ["MANUAL_COACH", "QR_SESSION", "NFC_SESSION", "FACIAL_CONFIRMED"] },
+        "recordedByUid": { "type": "string" },
+        "correctionNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sessionId", "sessionTitle", "groupId", "memberId", "userId", "memberName", "attendanceDate", "status", "checkInMethod", "recordedByUid", "createdAt"]
+    },
+    "GroupChat": {
+      "title": "GroupChat",
+      "description": "Group conversation channel for training classes, levels, or coaches.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "groupType": { "type": "string", "enum": ["TRAINING_CLASS", "LEVEL", "COACHES", "ACTIVITIES"] },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "groupType", "createdByUid", "createdAt"]
+    },
+    "GroupMessage": {
+      "title": "GroupMessage",
+      "description": "Message inside a group chat channel.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderRole": { "type": "string" },
+        "text": { "type": "string" },
+        "attachmentName": { "type": "string" },
+        "attachmentType": { "type": "string" },
+        "moderated": { "type": "boolean" },
+        "reportedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderUid", "senderName", "senderRole", "text", "moderated", "createdAt"]
+    },
+    "PrivateThread": {
+      "title": "PrivateThread",
+      "description": "Strictly access-controlled private conversation thread.",
+      "type": "object",
+      "properties": {
+        "participantUids": { "type": "array" },
+        "participantNames": { "type": "string" },
+        "subject": { "type": "string" },
+        "lastMessage": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["participantUids", "participantNames", "subject", "lastMessage", "createdAt"]
+    },
+    "PrivateMessage": {
+      "title": "PrivateMessage",
+      "description": "Private message with denormalized participantUids.",
+      "type": "object",
+      "properties": {
+        "threadId": { "type": "string" },
+        "participantUids": { "type": "array" },
+        "senderUid": { "type": "string" },
+        "senderName": { "type": "string" },
+        "text": { "type": "string" },
+        "attachmentName": { "type": "string" },
+        "readFlag": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["threadId", "participantUids", "senderUid", "senderName", "text", "readFlag", "createdAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Academy-wide and competition announcements.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "category": { "type": "string", "enum": ["SCHEDULE", "COMPETITION", "PAYMENT", "GENERAL"] },
+        "authorUid": { "type": "string" },
+        "authorName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "body", "category", "authorUid", "authorName", "createdAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Per-user notification log entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "type": { "type": "string", "enum": ["SCHEDULE_CHANGE", "PAYMENT_DUE", "PAYMENT_PAID", "REGISTRATION", "MESSAGE", "ACCESS_ALERT", "COMPETITION"] },
+        "readFlag": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "body", "type", "readFlag", "createdAt"]
+    },
+    "AcademyDocument": {
+      "title": "AcademyDocument",
+      "description": "Official certificate, receipt, or letter with QR verification.",
+      "type": "object",
+      "properties": {
+        "documentNumber": { "type": "string" },
+        "userId": { "type": "string" },
+        "memberId": { "type": "string" },
+        "recipientName": { "type": "string" },
+        "documentType": { "type": "string", "enum": ["MEMBERSHIP_CERT", "PAYMENT_RECEIPT", "OFFICIAL_LETTER", "TRAINING_CERT"] },
+        "title": { "type": "string" },
+        "issuingAuthority": { "type": "string" },
+        "issueDate": { "type": "string" },
+        "verificationCode": { "type": "string" },
+        "docStatus": { "type": "string", "enum": ["APPROVED", "REVOKED", "ARCHIVED"] },
+        "issuedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["documentNumber", "userId", "memberId", "recipientName", "documentType", "title", "issuingAuthority", "issueDate", "verificationCode", "docStatus", "issuedByUid", "createdAt"]
+    },
+    "DocumentVerification": {
+      "title": "DocumentVerification",
+      "description": "PII-free verification stub for QR document authenticity checks.",
+      "type": "object",
+      "properties": {
+        "documentNumber": { "type": "string" },
+        "documentType": { "type": "string" },
+        "docStatus": { "type": "string", "enum": ["APPROVED", "REVOKED", "ARCHIVED"] },
+        "issueDate": { "type": "string" },
+        "issuingAuthority": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["documentNumber", "documentType", "docStatus", "issueDate", "issuingAuthority", "createdAt"]
+    },
+    "AcademySettings": {
+      "title": "AcademySettings",
+      "description": "Configurable academy pricing, offline access grace policy, and CNDP compliance metadata.",
+      "type": "object",
+      "properties": {
+        "academyNameAr": { "type": "string" },
+        "academyNameEn": { "type": "string" },
+        "branchName": { "type": "string" },
+        "annualFeeMad": { "type": "number" },
+        "monthlyFeeMad": { "type": "number" },
+        "specialFeeMad": { "type": "number" },
+        "offlineGraceHours": { "type": "integer" },
+        "cndpPolicyVersion": { "type": "string" },
+        "facialAccessEnabled": { "type": "boolean" },
+        "mainColorHex": { "type": "string" },
+        "secondaryColorHex": { "type": "string" },
+        "accentColorHex": { "type": "string" },
+        "themeMode": { "type": "string", "enum": ["BLACK", "DARK_NAVY", "LIGHT"] },
+        "splashTitle": { "type": "string" },
+        "splashSubtitle": { "type": "string" },
+        "welcomeMessageAr": { "type": "string" },
+        "welcomeMessageEn": { "type": "string" },
+        "logoBase64": { "type": "string" },
+        "splashBgBase64": { "type": "string" },
+        "contactPhone": { "type": "string" },
+        "contactWhatsapp": { "type": "string" },
+        "contactEmail": { "type": "string" },
+        "contactAddress": { "type": "string" },
+        "contactSocial": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["academyNameAr", "academyNameEn", "branchName", "annualFeeMad", "monthlyFeeMad", "specialFeeMad", "offlineGraceHours", "cndpPolicyVersion", "facialAccessEnabled", "updatedByUid", "createdAt"]
+    },
+    "BrandingHistoryRecord": {
+      "title": "BrandingHistoryRecord",
+      "description": "Immutable history of General Manager branding customization and restore actions.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "actionType": { "type": "string", "enum": ["UPDATE_BRANDING", "RESTORE_DEFAULT"] },
+        "summary": { "type": "string" },
+        "mainColorHex": { "type": "string" },
+        "secondaryColorHex": { "type": "string" },
+        "accentColorHex": { "type": "string" },
+        "themeMode": { "type": "string", "enum": ["BLACK", "DARK_NAVY", "LIGHT"] },
+        "academyNameAr": { "type": "string" },
+        "academyNameEn": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorName", "actionType", "summary", "mainColorHex", "secondaryColorHex", "accentColorHex", "themeMode", "academyNameAr", "academyNameEn", "createdAt"]
+    },
+    "TrainingCategoryItem": {
+      "title": "TrainingCategoryItem",
+      "description": "Dynamically managed martial arts training category.",
+      "type": "object",
+      "properties": {
+        "nameAr": { "type": "string" },
+        "nameEn": { "type": "string" },
+        "description": { "type": "string" },
+        "monthlyFeeMad": { "type": "number" },
+        "status": { "type": "string", "enum": ["ACTIVE", "SUSPENDED"] },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nameAr", "nameEn", "monthlyFeeMad", "status", "createdByUid", "createdAt"]
+    },
+    "BeltLevelItem": {
+      "title": "BeltLevelItem",
+      "description": "Dynamically managed and ordered martial arts belt / technical rank.",
+      "type": "object",
+      "properties": {
+        "nameAr": { "type": "string" },
+        "nameEn": { "type": "string" },
+        "colorHex": { "type": "string" },
+        "sortOrder": { "type": "integer" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nameAr", "nameEn", "colorHex", "sortOrder", "createdByUid", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable administrative and security audit trail.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "actorRole": { "type": "string" },
+        "action": { "type": "string" },
+        "targetCollection": { "type": "string" },
+        "targetId": { "type": "string" },
+        "details": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorName", "actorRole", "action", "targetCollection", "targetId", "details", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles and role states"
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRoleRecord" },
+      "description": "Authoritative staff role registry"
+    },
+    "/members/{memberId}": {
+      "schema": { "$ref": "#/entities/Member" },
+      "description": "Athlete registrations and digital membership records"
+    },
+    "/nfc_credentials/{credentialId}": {
+      "schema": { "$ref": "#/entities/NfcCredential" },
+      "description": "NFC physical and mobile credentials"
+    },
+    "/facial_credentials/{credentialId}": {
+      "schema": { "$ref": "#/entities/FacialCredential" },
+      "description": "CNDP compliant biometric consent and terminal enrollment references"
+    },
+    "/access_devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/AccessDevice" },
+      "description": "Door controllers, NFC readers, and facial terminals"
+    },
+    "/access_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AccessLog" },
+      "description": "Immutable entrance access history"
+    },
+    "/payment_records/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "Membership and training financial transactions"
+    },
+    "/training_groups/{groupId}": {
+      "schema": { "$ref": "#/entities/TrainingGroup" },
+      "description": "Training disciplines and class groups"
+    },
+    "/training_sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/TrainingSession" },
+      "description": "Scheduled training sessions"
+    },
+    "/attendance_records/{attendanceId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Training session attendance records"
+    },
+    "/group_chats/{groupId}": {
+      "schema": { "$ref": "#/entities/GroupChat" },
+      "description": "Academy group communication channels"
+    },
+    "/group_chats/{groupId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/GroupMessage" },
+      "description": "Messages within a group chat channel"
+    },
+    "/private_messages/{threadId}": {
+      "schema": { "$ref": "#/entities/PrivateThread" },
+      "description": "Private 1-on-1 messaging threads"
+    },
+    "/private_messages/{threadId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/PrivateMessage" },
+      "description": "Messages inside private threads"
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Academy and competition announcements"
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "Per-user notification inbox"
+    },
+    "/documents/{documentId}": {
+      "schema": { "$ref": "#/entities/AcademyDocument" },
+      "description": "Official digital certificates, receipts, and letters"
+    },
+    "/document_verification/{verificationCode}": {
+      "schema": { "$ref": "#/entities/DocumentVerification" },
+      "description": "QR document verification registry without PII"
+    },
+    "/academy_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AcademySettings" },
+      "description": "Academy pricing, branding customization, contact info, and operational policies"
+    },
+    "/branding_history/{historyId}": {
+      "schema": { "$ref": "#/entities/BrandingHistoryRecord" },
+      "description": "Immutable history of General Manager branding customization changes"
+    },
+    "/training_categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/TrainingCategoryItem" },
+      "description": "General Manager managed training categories"
+    },
+    "/belt_levels/{beltId}": {
+      "schema": { "$ref": "#/entities/BeltLevelItem" },
+      "description": "General Manager managed belt levels and ordering"
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable administrative audit logs"
+    }
+  }
+}

@@ -1,0 +1,818 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isOptString(data, key, maxLen) {
+      return !(key in data) || data[key] == null || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isHexColor(c) {
+      return c is string && c.matches('^#[0-9a-fA-F]{6}$');
+    }
+
+    function isOptHexColor(data, key) {
+      return !(key in data) || isHexColor(data[key]);
+    }
+
+    function isBootstrappedGm() {
+      return isSignedIn() &&
+             ('email_verified' in request.auth.token) &&
+             request.auth.token.email_verified == true &&
+             ('email' in request.auth.token) &&
+             request.auth.token.email == 'blackwolfnationalacademy@gmail.com';
+    }
+
+    function isActiveAdminWithRole(roles) {
+      return isSignedIn() &&
+             exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+             get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.activeFlag == true &&
+             get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role in roles;
+    }
+
+    function isGeneralManager() {
+      return isBootstrappedGm() || isActiveAdminWithRole(['GENERAL_MANAGER']);
+    }
+
+    function isAcademyAdmin() {
+      return isBootstrappedGm() || isActiveAdminWithRole(['GENERAL_MANAGER', 'ACADEMY_ADMIN']);
+    }
+
+    function isFinancialAdmin() {
+      return isBootstrappedGm() || isActiveAdminWithRole(['GENERAL_MANAGER', 'FINANCIAL_ADMIN']);
+    }
+
+    function isCoach() {
+      return isBootstrappedGm() || isActiveAdminWithRole(['GENERAL_MANAGER', 'ACADEMY_ADMIN', 'COACH']);
+    }
+
+    function isStaff() {
+      return isBootstrappedGm() || isActiveAdminWithRole(['GENERAL_MANAGER', 'ACADEMY_ADMIN', 'FINANCIAL_ADMIN', 'COACH']);
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // --- VALIDATION HELPERS ---
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+             isOptString(data, 'phone', 30) &&
+             data.role in ['GENERAL_MANAGER', 'FINANCIAL_ADMIN', 'ACADEMY_ADMIN', 'COACH', 'ATHLETE', 'PARENT'] &&
+             data.accountStatus in ['ACTIVE', 'SUSPENDED', 'PENDING'] &&
+             data.preferredLanguage in ['ar', 'en'] &&
+             data.academyBranchId is string && data.academyBranchId.size() >= 1 && data.academyBranchId.size() <= 64 &&
+             isOptString(data, 'photoUri', 500) &&
+             isValidTimestamp(data.createdAt) &&
+             (!('updatedAt' in data) || isValidTimestamp(data.updatedAt));
+    }
+
+    function isValidAdminRole(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+             data.role in ['GENERAL_MANAGER', 'FINANCIAL_ADMIN', 'ACADEMY_ADMIN', 'COACH'] &&
+             data.activeFlag is bool &&
+             data.grantedByUid is string && data.grantedByUid.size() >= 1 && data.grantedByUid.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             (!('updatedAt' in data) || isValidTimestamp(data.updatedAt));
+    }
+
+    function isValidMember(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             isOptString(data, 'guardianUid', 128) &&
+             data.membershipNumber is string && data.membershipNumber.size() >= 3 && data.membershipNumber.size() <= 40 &&
+             data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+             data.dateOfBirth is string && data.dateOfBirth.size() >= 4 && data.dateOfBirth.size() <= 20 &&
+             isOptString(data, 'photoUri', 500) &&
+             data.address is string && data.address.size() >= 2 && data.address.size() <= 250 &&
+             data.phone is string && data.phone.size() >= 5 && data.phone.size() <= 30 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+             data.emergencyContact is string && data.emergencyContact.size() >= 3 && data.emergencyContact.size() <= 120 &&
+             isOptString(data, 'guardianName', 120) &&
+             isOptString(data, 'guardianPhone', 30) &&
+             isOptString(data, 'medicalCertificateRef', 200) &&
+             data.experienceYears is int && data.experienceYears >= 0 && data.experienceYears <= 80 &&
+             data.martialArtsExperience is string && data.martialArtsExperience.size() <= 300 &&
+             data.beltLevel is string && data.beltLevel.size() >= 1 && data.beltLevel.size() <= 50 &&
+             data.trainingCategory is string && data.trainingCategory.size() >= 1 && data.trainingCategory.size() <= 60 &&
+             data.groupId is string && data.groupId.size() <= 128 &&
+             data.membershipStatus in ['PENDING', 'ACTIVE', 'EXPIRED', 'SUSPENDED', 'INACTIVE'] &&
+             data.registrationDate is string && data.registrationDate.size() >= 4 && data.registrationDate.size() <= 30 &&
+             data.expirationDate is string && data.expirationDate.size() >= 4 && data.expirationDate.size() <= 30 &&
+             isOptString(data, 'nfcCardUid', 64) &&
+             data.nfcCardStatus in ['UNISSUED', 'ACTIVE', 'SUSPENDED', 'REVOKED'] &&
+             data.qrTokenSeed is string && data.qrTokenSeed.size() >= 8 && data.qrTokenSeed.size() <= 128 &&
+             data.biometricConsentGiven is bool &&
+             isOptString(data, 'biometricConsentDate', 30) &&
+             data.facialEnrolled is bool &&
+             data.insideAcademy is bool &&
+             data.academyBranchId is string && data.academyBranchId.size() >= 1 && data.academyBranchId.size() <= 64 &&
+             isValidTimestamp(data.createdAt) &&
+             (!('updatedAt' in data) || isValidTimestamp(data.updatedAt));
+    }
+
+    function isValidNfcCredential(data) {
+      return data.memberId is string && data.memberId.size() >= 1 && data.memberId.size() <= 128 &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.membershipNumber is string && data.membershipNumber.size() >= 3 && data.membershipNumber.size() <= 40 &&
+             data.cardUid is string && data.cardUid.size() >= 4 && data.cardUid.size() <= 64 &&
+             data.credentialType in ['PHYSICAL_NFC', 'MOBILE_HCE'] &&
+             data.status in ['ACTIVE', 'SUSPENDED', 'REVOKED', 'LOST'] &&
+             data.issuedByUid is string && data.issuedByUid.size() >= 1 && data.issuedByUid.size() <= 128 &&
+             isOptString(data, 'notes', 250) &&
+             isValidTimestamp(data.createdAt) &&
+             (!('updatedAt' in data) || isValidTimestamp(data.updatedAt));
+    }
+
+    function isValidFacialCredential(data) {
+      return data.memberId is string && data.memberId.size() >= 1 && data.memberId.size() <= 128 &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.consentSigned is bool &&
+             data.cndpNoticeVersion is string && data.cndpNoticeVersion.size() >= 1 && data.cndpNoticeVersion.size() <= 40 &&
+             data.encryptedTemplateRef is string && data.encryptedTemplateRef.size() >= 4 && data.encryptedTemplateRef.size() <= 160 &&
+             data.terminalId is string && data.terminalId.size() >= 1 && data.terminalId.size() <= 64 &&
+             data.status in ['CONSENT_PENDING', 'ENROLLED', 'REVOKED', 'DELETED'] &&
+             data.retentionExpiresAt is string && data.retentionExpiresAt.size() >= 4 && data.retentionExpiresAt.size() <= 30 &&
+             isValidTimestamp(data.createdAt) &&
+             (!('updatedAt' in data) || isValidTimestamp(data.updatedAt));
+    }
+
+    function isValidAccessDevice(data) {
+      return data.deviceName is string && data.deviceName.size() >= 2 && data.deviceName.size() <= 80 &&
+             data.entranceName is string && data.entranceName.size() >= 2 && data.entranceName.size() <= 80 &&
+             data.deviceType in ['NFC_READER', 'FACIAL_TERMINAL', 'DOOR_CONTROLLER'] &&
+             data.hardwareStatus in ['ONLINE', 'OFFLINE_CACHE', 'MAINTENANCE', 'EMERGENCY_OPEN'] &&
+             data.lastHeartbeat is string && data.lastHeartbeat.size() >= 4 && data.lastHeartbeat.size() <= 40 &&
+             data.firmwareVersion is string && data.firmwareVersion.size() >= 1 && data.firmwareVersion.size() <= 30 &&
+             data.academyBranchId is string && data.academyBranchId.size() >= 1 && data.academyBranchId.size() <= 64 &&
+             isValidTimestamp(data.createdAt) &&
+             (!('updatedAt' in data) || isValidTimestamp(data.updatedAt));
+    }
+
+    function isValidAccessLog(data) {
+      return data.memberId is string && data.memberId.size() >= 1 && data.memberId.size() <= 128 &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 120 &&
+             data.membershipNumber is string && data.membershipNumber.size() >= 1 && data.membershipNumber.size() <= 40 &&
+             data.accessMethod in ['NFC_CARD', 'MOBILE_QR', 'MOBILE_NFC', 'FACIAL_TERMINAL', 'ADMIN_OVERRIDE'] &&
+             data.decision in ['GRANTED', 'DENIED'] &&
+             data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 200 &&
+             data.entranceId is string && data.entranceId.size() >= 1 && data.entranceId.size() <= 64 &&
+             data.deviceId is string && data.deviceId.size() >= 1 && data.deviceId.size() <= 64 &&
+             data.offlineAuthorized is bool &&
+             data.eventDirection in ['ENTRY', 'EXIT'] &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidPaymentRecord(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.memberId is string && data.memberId.size() >= 1 && data.memberId.size() <= 128 &&
+             data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 120 &&
+             data.transactionCode is string && data.transactionCode.size() >= 4 && data.transactionCode.size() <= 50 &&
+             data.category in ['ANNUAL_MEMBERSHIP', 'MONTHLY_TRAINING', 'SPECIAL_TRAINING', 'EQUIPMENT_GEAR', 'OTHER'] &&
+             (data.amount is int || data.amount is float) && data.amount > 0 && data.amount <= 1000000 &&
+             data.currency is string && data.currency.size() >= 3 && data.currency.size() <= 10 &&
+             data.paymentMethod in ['CASH', 'CARD_POS', 'BANK_TRANSFER', 'ONLINE_GATEWAY'] &&
+             data.paymentStatus in ['PENDING', 'PAID', 'FAILED', 'REFUNDED'] &&
+             data.dueDate is string && data.dueDate.size() >= 4 && data.dueDate.size() <= 30 &&
+             isOptString(data, 'paidDate', 30) &&
+             data.recordedByUid is string && data.recordedByUid.size() >= 1 && data.recordedByUid.size() <= 128 &&
+             isOptString(data, 'notes', 300) &&
+             isValidTimestamp(data.createdAt) &&
+             (!('updatedAt' in data) || isValidTimestamp(data.updatedAt));
+    }
+
+    function isValidTrainingGroup(data) {
+      return data.nameAr is string && data.nameAr.size() >= 2 && data.nameAr.size() <= 100 &&
+             data.nameEn is string && data.nameEn.size() >= 2 && data.nameEn.size() <= 100 &&
+             data.discipline in ['WUSHU_SANDA', 'TAOLU', 'SELF_DEFENSE', 'YOUTH_WARRIORS'] &&
+             data.coachUid is string && data.coachUid.size() >= 1 && data.coachUid.size() <= 128 &&
+             data.coachName is string && data.coachName.size() >= 2 && data.coachName.size() <= 100 &&
+             data.skillLevel is string && data.skillLevel.size() >= 1 && data.skillLevel.size() <= 50 &&
+             data.maxParticipants is int && data.maxParticipants >= 1 && data.maxParticipants <= 200 &&
+             data.memberCount is int && data.memberCount >= 0 && data.memberCount <= 200 &&
+             data.academyBranchId is string && data.academyBranchId.size() >= 1 && data.academyBranchId.size() <= 64 &&
+             (!('groupStatus' in data) || data.groupStatus in ['ACTIVE', 'SUSPENDED']) &&
+             isValidTimestamp(data.createdAt) &&
+             (!('updatedAt' in data) || isValidTimestamp(data.updatedAt));
+    }
+
+    function isValidTrainingSession(data) {
+      return data.groupId is string && data.groupId.size() >= 1 && data.groupId.size() <= 128 &&
+             data.groupName is string && data.groupName.size() >= 1 && data.groupName.size() <= 100 &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+             data.discipline is string && data.discipline.size() >= 2 && data.discipline.size() <= 60 &&
+             data.coachUid is string && data.coachUid.size() >= 1 && data.coachUid.size() <= 128 &&
+             data.coachName is string && data.coachName.size() >= 2 && data.coachName.size() <= 100 &&
+             data.location is string && data.location.size() >= 2 && data.location.size() <= 80 &&
+             data.dayOfWeek is int && data.dayOfWeek >= 1 && data.dayOfWeek <= 7 &&
+             data.sessionDate is string && data.sessionDate.size() >= 4 && data.sessionDate.size() <= 30 &&
+             data.startTime is string && data.startTime.size() >= 4 && data.startTime.size() <= 10 &&
+             data.endTime is string && data.endTime.size() >= 4 && data.endTime.size() <= 10 &&
+             data.skillLevel is string && data.skillLevel.size() >= 1 && data.skillLevel.size() <= 50 &&
+             data.maxParticipants is int && data.maxParticipants >= 1 && data.maxParticipants <= 200 &&
+             data.recurring is bool &&
+             data.sessionStatus in ['SCHEDULED', 'CANCELLED', 'COMPLETED'] &&
+             isValidTimestamp(data.createdAt) &&
+             (!('updatedAt' in data) || isValidTimestamp(data.updatedAt));
+    }
+
+    function isValidAttendanceRecord(data) {
+      return data.sessionId is string && data.sessionId.size() >= 1 && data.sessionId.size() <= 128 &&
+             data.sessionTitle is string && data.sessionTitle.size() >= 1 && data.sessionTitle.size() <= 120 &&
+             data.groupId is string && data.groupId.size() >= 1 && data.groupId.size() <= 128 &&
+             data.memberId is string && data.memberId.size() >= 1 && data.memberId.size() <= 128 &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 120 &&
+             data.attendanceDate is string && data.attendanceDate.size() >= 4 && data.attendanceDate.size() <= 30 &&
+             data.status in ['PRESENT', 'ABSENT', 'EXCUSED', 'LATE'] &&
+             data.checkInMethod in ['MANUAL_COACH', 'QR_SESSION', 'NFC_SESSION', 'FACIAL_CONFIRMED'] &&
+             data.recordedByUid is string && data.recordedByUid.size() >= 1 && data.recordedByUid.size() <= 128 &&
+             isOptString(data, 'correctionNote', 250) &&
+             isValidTimestamp(data.createdAt) &&
+             (!('updatedAt' in data) || isValidTimestamp(data.updatedAt));
+    }
+
+    function isValidGroupChat(data) {
+      return data.title is string && data.title.size() >= 2 && data.title.size() <= 100 &&
+             data.groupType in ['TRAINING_CLASS', 'LEVEL', 'COACHES', 'ACTIVITIES'] &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             (!('updatedAt' in data) || isValidTimestamp(data.updatedAt));
+    }
+
+    function isValidGroupMessage(data) {
+      return data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 100 &&
+             data.senderRole is string && data.senderRole.size() >= 1 && data.senderRole.size() <= 40 &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 1500 &&
+             isOptString(data, 'attachmentName', 150) &&
+             isOptString(data, 'attachmentType', 40) &&
+             data.moderated is bool &&
+             isOptString(data, 'reportedByUid', 128) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidPrivateThread(data) {
+      return data.participantUids is list && data.participantUids.size() == 2 &&
+             data.participantUids[0] is string && data.participantUids[1] is string &&
+             data.participantNames is string && data.participantNames.size() >= 2 && data.participantNames.size() <= 200 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 120 &&
+             data.lastMessage is string && data.lastMessage.size() <= 500 &&
+             isValidTimestamp(data.createdAt) &&
+             (!('updatedAt' in data) || isValidTimestamp(data.updatedAt));
+    }
+
+    function isValidPrivateMessage(data) {
+      return data.threadId is string && data.threadId.size() >= 1 && data.threadId.size() <= 128 &&
+             data.participantUids is list && data.participantUids.size() == 2 &&
+             data.participantUids[0] is string && data.participantUids[1] is string &&
+             data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 100 &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 1500 &&
+             isOptString(data, 'attachmentName', 150) &&
+             data.readFlag is bool &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidAnnouncement(data) {
+      return data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+             data.body is string && data.body.size() >= 2 && data.body.size() <= 2000 &&
+             data.category in ['SCHEDULE', 'COMPETITION', 'PAYMENT', 'GENERAL'] &&
+             data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidNotification(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+             data.body is string && data.body.size() >= 2 && data.body.size() <= 500 &&
+             data.type in ['SCHEDULE_CHANGE', 'PAYMENT_DUE', 'PAYMENT_PAID', 'REGISTRATION', 'MESSAGE', 'ACCESS_ALERT', 'COMPETITION'] &&
+             data.readFlag is bool &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidAcademyDocument(data) {
+      return data.documentNumber is string && data.documentNumber.size() >= 4 && data.documentNumber.size() <= 60 &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.memberId is string && data.memberId.size() >= 1 && data.memberId.size() <= 128 &&
+             data.recipientName is string && data.recipientName.size() >= 2 && data.recipientName.size() <= 120 &&
+             data.documentType in ['MEMBERSHIP_CERT', 'PAYMENT_RECEIPT', 'OFFICIAL_LETTER', 'TRAINING_CERT'] &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+             data.issuingAuthority is string && data.issuingAuthority.size() >= 2 && data.issuingAuthority.size() <= 140 &&
+             data.issueDate is string && data.issueDate.size() >= 4 && data.issueDate.size() <= 30 &&
+             data.verificationCode is string && data.verificationCode.size() >= 6 && data.verificationCode.size() <= 64 &&
+             data.docStatus in ['APPROVED', 'REVOKED', 'ARCHIVED'] &&
+             data.issuedByUid is string && data.issuedByUid.size() >= 1 && data.issuedByUid.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             (!('updatedAt' in data) || isValidTimestamp(data.updatedAt));
+    }
+
+    function isValidDocumentVerification(data) {
+      return data.documentNumber is string && data.documentNumber.size() >= 4 && data.documentNumber.size() <= 60 &&
+             data.documentType in ['MEMBERSHIP_CERT', 'PAYMENT_RECEIPT', 'OFFICIAL_LETTER', 'TRAINING_CERT'] &&
+             data.docStatus in ['APPROVED', 'REVOKED', 'ARCHIVED'] &&
+             data.issueDate is string && data.issueDate.size() >= 4 && data.issueDate.size() <= 30 &&
+             data.issuingAuthority is string && data.issuingAuthority.size() >= 2 && data.issuingAuthority.size() <= 140 &&
+             isValidTimestamp(data.createdAt) &&
+             (!('updatedAt' in data) || isValidTimestamp(data.updatedAt));
+    }
+
+    function isValidAcademySettings(data) {
+      return data.academyNameAr is string && data.academyNameAr.size() >= 2 && data.academyNameAr.size() <= 150 &&
+             data.academyNameEn is string && data.academyNameEn.size() >= 2 && data.academyNameEn.size() <= 150 &&
+             data.branchName is string && data.branchName.size() >= 2 && data.branchName.size() <= 100 &&
+             (data.annualFeeMad is int || data.annualFeeMad is float) && data.annualFeeMad >= 0 &&
+             (data.monthlyFeeMad is int || data.monthlyFeeMad is float) && data.monthlyFeeMad >= 0 &&
+             (data.specialFeeMad is int || data.specialFeeMad is float) && data.specialFeeMad >= 0 &&
+             data.offlineGraceHours is int && data.offlineGraceHours >= 0 && data.offlineGraceHours <= 720 &&
+             data.cndpPolicyVersion is string && data.cndpPolicyVersion.size() >= 1 && data.cndpPolicyVersion.size() <= 40 &&
+             data.facialAccessEnabled is bool &&
+             isOptHexColor(data, 'mainColorHex') &&
+             isOptHexColor(data, 'secondaryColorHex') &&
+             isOptHexColor(data, 'accentColorHex') &&
+             (!('themeMode' in data) || data.themeMode in ['BLACK', 'DARK_NAVY', 'LIGHT']) &&
+             isOptString(data, 'splashTitle', 120) &&
+             isOptString(data, 'splashSubtitle', 180) &&
+             isOptString(data, 'welcomeMessageAr', 200) &&
+             isOptString(data, 'welcomeMessageEn', 200) &&
+             isOptString(data, 'logoBase64', 220000) &&
+             isOptString(data, 'splashBgBase64', 280000) &&
+             isOptString(data, 'contactPhone', 40) &&
+             isOptString(data, 'contactWhatsapp', 40) &&
+             isOptString(data, 'contactEmail', 120) &&
+             isOptString(data, 'contactAddress', 220) &&
+             isOptString(data, 'contactSocial', 120) &&
+             data.updatedByUid is string && data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             (!('updatedAt' in data) || isValidTimestamp(data.updatedAt));
+    }
+
+    function isValidBrandingHistory(data) {
+      return data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128 &&
+             data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 100 &&
+             data.actionType in ['UPDATE_BRANDING', 'RESTORE_DEFAULT'] &&
+             data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 300 &&
+             isHexColor(data.mainColorHex) &&
+             isHexColor(data.secondaryColorHex) &&
+             isHexColor(data.accentColorHex) &&
+             data.themeMode in ['BLACK', 'DARK_NAVY', 'LIGHT'] &&
+             data.academyNameAr is string && data.academyNameAr.size() >= 2 && data.academyNameAr.size() <= 150 &&
+             data.academyNameEn is string && data.academyNameEn.size() >= 2 && data.academyNameEn.size() <= 150 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidTrainingCategory(data) {
+      return data.nameAr is string && data.nameAr.size() >= 2 && data.nameAr.size() <= 100 &&
+             data.nameEn is string && data.nameEn.size() >= 2 && data.nameEn.size() <= 100 &&
+             isOptString(data, 'description', 250) &&
+             (data.monthlyFeeMad is int || data.monthlyFeeMad is float) && data.monthlyFeeMad >= 0 && data.monthlyFeeMad <= 100000 &&
+             data.status in ['ACTIVE', 'SUSPENDED'] &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             (!('updatedAt' in data) || isValidTimestamp(data.updatedAt));
+    }
+
+    function isValidBeltLevel(data) {
+      return data.nameAr is string && data.nameAr.size() >= 2 && data.nameAr.size() <= 80 &&
+             data.nameEn is string && data.nameEn.size() >= 2 && data.nameEn.size() <= 80 &&
+             isHexColor(data.colorHex) &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 500 &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             (!('updatedAt' in data) || isValidTimestamp(data.updatedAt));
+    }
+
+    function isValidAuditLog(data) {
+      return data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128 &&
+             data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 100 &&
+             data.actorRole is string && data.actorRole.size() >= 1 && data.actorRole.size() <= 40 &&
+             data.action is string && data.action.size() >= 2 && data.action.size() <= 80 &&
+             data.targetCollection is string && data.targetCollection.size() >= 2 && data.targetCollection.size() <= 60 &&
+             data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+             data.details is string && data.details.size() <= 500 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    // --- COLLECTION RULES ---
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isStaff());
+      allow list: if isStaff();
+      allow create: if isSignedIn() && isValidId(userId) &&
+                       incoming().userId == userId &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'email', 'role', 'accountStatus', 'preferredLanguage', 'academyBranchId', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'phone', 'role', 'accountStatus', 'preferredLanguage', 'academyBranchId', 'photoUri', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming()) &&
+                       (
+                         (isOwner(userId) && incoming().accountStatus == 'ACTIVE' && (incoming().role in ['ATHLETE', 'PARENT'] || (isBootstrappedGm() && incoming().role == 'GENERAL_MANAGER'))) ||
+                         (isGeneralManager() && incoming().role != 'GENERAL_MANAGER')
+                       );
+      allow update: if isSignedIn() && isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (isGeneralManager() && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'accountStatus', 'academyBranchId', 'displayName', 'email', 'phone', 'preferredLanguage', 'updatedAt'])) ||
+                         (isAcademyAdmin() && existing().role != 'GENERAL_MANAGER' && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['accountStatus', 'updatedAt'])) ||
+                         (isOwner(userId) && incoming().role == existing().role && incoming().accountStatus == existing().accountStatus && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'preferredLanguage', 'photoUri', 'updatedAt']))
+                       );
+      allow delete: if isValidId(userId) && isGeneralManager() && existing().role != 'GENERAL_MANAGER';
+    }
+
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isGeneralManager());
+      allow list: if isGeneralManager();
+      allow create: if isSignedIn() && isValidId(uid) &&
+                       incoming().uid == uid &&
+                       incoming().keys().hasAll(['uid', 'email', 'displayName', 'role', 'activeFlag', 'grantedByUid', 'createdAt']) &&
+                       incoming().keys().hasOnly(['uid', 'email', 'displayName', 'role', 'activeFlag', 'grantedByUid', 'createdAt', 'updatedAt']) &&
+                       isValidAdminRole(incoming()) &&
+                       (isGeneralManager() || (isBootstrappedGm() && isOwner(uid) && incoming().role == 'GENERAL_MANAGER'));
+      allow update: if isSignedIn() && isValidId(uid) && isGeneralManager() &&
+                       isValidAdminRole(incoming()) &&
+                       incoming().uid == existing().uid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['role', 'activeFlag', 'displayName', 'grantedByUid', 'updatedAt']);
+      allow delete: if isValidId(uid) && isGeneralManager();
+    }
+
+    match /members/{memberId} {
+      allow get: if isValidId(memberId) && (
+        isStaff() ||
+        existing().userId == request.auth.uid ||
+        (('guardianUid' in existing()) && existing().guardianUid == request.auth.uid)
+      );
+      allow list: if isStaff() ||
+                     existing().userId == request.auth.uid ||
+                     (('guardianUid' in existing()) && existing().guardianUid == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(memberId) &&
+                       incoming().keys().hasAll(['userId', 'membershipNumber', 'fullName', 'dateOfBirth', 'address', 'phone', 'email', 'emergencyContact', 'experienceYears', 'martialArtsExperience', 'beltLevel', 'trainingCategory', 'groupId', 'membershipStatus', 'registrationDate', 'expirationDate', 'nfcCardStatus', 'qrTokenSeed', 'biometricConsentGiven', 'facialEnrolled', 'insideAcademy', 'academyBranchId', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'guardianUid', 'membershipNumber', 'fullName', 'dateOfBirth', 'photoUri', 'address', 'phone', 'email', 'emergencyContact', 'guardianName', 'guardianPhone', 'medicalCertificateRef', 'experienceYears', 'martialArtsExperience', 'beltLevel', 'trainingCategory', 'groupId', 'membershipStatus', 'registrationDate', 'expirationDate', 'nfcCardUid', 'nfcCardStatus', 'qrTokenSeed', 'biometricConsentGiven', 'biometricConsentDate', 'facialEnrolled', 'insideAcademy', 'academyBranchId', 'createdAt', 'updatedAt']) &&
+                       isValidMember(incoming()) &&
+                       (
+                         isAcademyAdmin() ||
+                         (
+                           incoming().userId == request.auth.uid &&
+                           incoming().membershipStatus == 'PENDING' &&
+                           incoming().nfcCardStatus == 'UNISSUED' &&
+                           incoming().facialEnrolled == false &&
+                           incoming().insideAcademy == false
+                         )
+                       );
+      allow update: if isSignedIn() && isValidId(memberId) &&
+                       isValidMember(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isAcademyAdmin() ||
+                         (isStaff() && incoming().diff(existing()).affectedKeys().hasOnly(['insideAcademy', 'beltLevel', 'groupId', 'updatedAt'])) ||
+                         (existing().userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['phone', 'address', 'emergencyContact', 'photoUri', 'medicalCertificateRef', 'biometricConsentGiven', 'biometricConsentDate', 'updatedAt']))
+                       );
+      allow delete: if isValidId(memberId) && isGeneralManager();
+    }
+
+    match /nfc_credentials/{credentialId} {
+      allow get: if isValidId(credentialId) && (isAcademyAdmin() || existing().userId == request.auth.uid);
+      allow list: if isAcademyAdmin() || existing().userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(credentialId) && isAcademyAdmin() &&
+                       incoming().keys().hasAll(['memberId', 'userId', 'membershipNumber', 'cardUid', 'credentialType', 'status', 'issuedByUid', 'createdAt']) &&
+                       incoming().keys().hasOnly(['memberId', 'userId', 'membershipNumber', 'cardUid', 'credentialType', 'status', 'issuedByUid', 'notes', 'createdAt', 'updatedAt']) &&
+                       isValidNfcCredential(incoming());
+      allow update: if isSignedIn() && isValidId(credentialId) && isAcademyAdmin() &&
+                       isValidNfcCredential(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().memberId == existing().memberId &&
+                       incoming().userId == existing().userId &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'cardUid', 'notes', 'updatedAt']);
+      allow delete: if isValidId(credentialId) && isGeneralManager();
+    }
+
+    match /facial_credentials/{credentialId} {
+      allow get: if isValidId(credentialId) && (isGeneralManager() || existing().userId == request.auth.uid);
+      allow list: if isGeneralManager() || existing().userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(credentialId) &&
+                       incoming().keys().hasAll(['memberId', 'userId', 'consentSigned', 'cndpNoticeVersion', 'encryptedTemplateRef', 'terminalId', 'status', 'retentionExpiresAt', 'createdAt']) &&
+                       incoming().keys().hasOnly(['memberId', 'userId', 'consentSigned', 'cndpNoticeVersion', 'encryptedTemplateRef', 'terminalId', 'status', 'retentionExpiresAt', 'createdAt', 'updatedAt']) &&
+                       isValidFacialCredential(incoming()) &&
+                       (isGeneralManager() || (incoming().userId == request.auth.uid && incoming().status == 'CONSENT_PENDING'));
+      allow update: if isSignedIn() && isValidId(credentialId) &&
+                       isValidFacialCredential(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().userId == existing().userId &&
+                       (
+                         isGeneralManager() ||
+                         (existing().userId == request.auth.uid && incoming().status in ['REVOKED', 'DELETED'] && incoming().diff(existing()).affectedKeys().hasOnly(['consentSigned', 'status', 'updatedAt']))
+                       );
+      allow delete: if isValidId(credentialId) && (isGeneralManager() || existing().userId == request.auth.uid);
+    }
+
+    match /access_devices/{deviceId} {
+      allow get: if isValidId(deviceId) && isStaff();
+      allow list: if isStaff();
+      allow create: if isSignedIn() && isValidId(deviceId) && isAcademyAdmin() &&
+                       incoming().keys().hasAll(['deviceName', 'entranceName', 'deviceType', 'hardwareStatus', 'lastHeartbeat', 'firmwareVersion', 'academyBranchId', 'createdAt']) &&
+                       incoming().keys().hasOnly(['deviceName', 'entranceName', 'deviceType', 'hardwareStatus', 'lastHeartbeat', 'firmwareVersion', 'academyBranchId', 'createdAt', 'updatedAt']) &&
+                       isValidAccessDevice(incoming());
+      allow update: if isSignedIn() && isValidId(deviceId) && isAcademyAdmin() &&
+                       isValidAccessDevice(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['hardwareStatus', 'lastHeartbeat', 'firmwareVersion', 'deviceName', 'entranceName', 'updatedAt']);
+      allow delete: if isValidId(deviceId) && isGeneralManager();
+    }
+
+    match /access_logs/{logId} {
+      allow get: if isValidId(logId) && (isStaff() || existing().userId == request.auth.uid);
+      allow list: if isStaff() || existing().userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(logId) &&
+                       incoming().keys().hasAll(['memberId', 'userId', 'memberName', 'membershipNumber', 'accessMethod', 'decision', 'reason', 'entranceId', 'deviceId', 'offlineAuthorized', 'eventDirection', 'createdAt']) &&
+                       incoming().keys().hasOnly(['memberId', 'userId', 'memberName', 'membershipNumber', 'accessMethod', 'decision', 'reason', 'entranceId', 'deviceId', 'offlineAuthorized', 'eventDirection', 'createdAt']) &&
+                       isValidAccessLog(incoming()) &&
+                       (isStaff() || incoming().userId == request.auth.uid);
+      allow update, delete: if false;
+    }
+
+    match /payment_records/{paymentId} {
+      allow get: if isValidId(paymentId) && (isFinancialAdmin() || isAcademyAdmin() || existing().userId == request.auth.uid);
+      allow list: if isFinancialAdmin() || isAcademyAdmin() || existing().userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(paymentId) && isFinancialAdmin() &&
+                       incoming().keys().hasAll(['userId', 'memberId', 'memberName', 'transactionCode', 'category', 'amount', 'currency', 'paymentMethod', 'paymentStatus', 'dueDate', 'recordedByUid', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'memberId', 'memberName', 'transactionCode', 'category', 'amount', 'currency', 'paymentMethod', 'paymentStatus', 'dueDate', 'paidDate', 'recordedByUid', 'notes', 'createdAt', 'updatedAt']) &&
+                       isValidPaymentRecord(incoming());
+      allow update: if isSignedIn() && isValidId(paymentId) && isFinancialAdmin() &&
+                       isValidPaymentRecord(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().userId == existing().userId &&
+                       incoming().memberId == existing().memberId &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'paymentMethod', 'paidDate', 'notes', 'updatedAt']);
+      allow delete: if isValidId(paymentId) && isGeneralManager();
+    }
+
+    match /training_groups/{groupId} {
+      allow get: if isValidId(groupId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(groupId) && isCoach() &&
+                       incoming().keys().hasAll(['nameAr', 'nameEn', 'discipline', 'coachUid', 'coachName', 'skillLevel', 'maxParticipants', 'memberCount', 'academyBranchId', 'createdAt']) &&
+                       incoming().keys().hasOnly(['nameAr', 'nameEn', 'discipline', 'coachUid', 'coachName', 'skillLevel', 'maxParticipants', 'memberCount', 'academyBranchId', 'groupStatus', 'createdAt', 'updatedAt']) &&
+                       isValidTrainingGroup(incoming());
+      allow update: if isSignedIn() && isValidId(groupId) && isCoach() &&
+                       isValidTrainingGroup(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['nameAr', 'nameEn', 'discipline', 'coachUid', 'coachName', 'skillLevel', 'maxParticipants', 'memberCount', 'groupStatus', 'updatedAt']);
+      allow delete: if isValidId(groupId) && isGeneralManager();
+    }
+
+    match /training_sessions/{sessionId} {
+      allow get: if isValidId(sessionId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(sessionId) && isCoach() &&
+                       incoming().keys().hasAll(['groupId', 'groupName', 'title', 'discipline', 'coachUid', 'coachName', 'location', 'dayOfWeek', 'sessionDate', 'startTime', 'endTime', 'skillLevel', 'maxParticipants', 'recurring', 'sessionStatus', 'createdAt']) &&
+                       incoming().keys().hasOnly(['groupId', 'groupName', 'title', 'discipline', 'coachUid', 'coachName', 'location', 'dayOfWeek', 'sessionDate', 'startTime', 'endTime', 'skillLevel', 'maxParticipants', 'recurring', 'sessionStatus', 'createdAt', 'updatedAt']) &&
+                       isValidTrainingSession(incoming());
+      allow update: if isSignedIn() && isValidId(sessionId) && isCoach() &&
+                       isValidTrainingSession(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['groupId', 'groupName', 'title', 'discipline', 'location', 'dayOfWeek', 'sessionDate', 'startTime', 'endTime', 'skillLevel', 'coachUid', 'coachName', 'maxParticipants', 'recurring', 'sessionStatus', 'updatedAt']);
+      allow delete: if isValidId(sessionId) && isAcademyAdmin();
+    }
+
+    match /attendance_records/{attendanceId} {
+      allow get: if isValidId(attendanceId) && (isStaff() || existing().userId == request.auth.uid);
+      allow list: if isStaff() || existing().userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(attendanceId) && isStaff() &&
+                       incoming().keys().hasAll(['sessionId', 'sessionTitle', 'groupId', 'memberId', 'userId', 'memberName', 'attendanceDate', 'status', 'checkInMethod', 'recordedByUid', 'createdAt']) &&
+                       incoming().keys().hasOnly(['sessionId', 'sessionTitle', 'groupId', 'memberId', 'userId', 'memberName', 'attendanceDate', 'status', 'checkInMethod', 'recordedByUid', 'correctionNote', 'createdAt', 'updatedAt']) &&
+                       isValidAttendanceRecord(incoming());
+      allow update: if isSignedIn() && isValidId(attendanceId) && isStaff() &&
+                       isValidAttendanceRecord(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().memberId == existing().memberId &&
+                       incoming().sessionId == existing().sessionId &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'correctionNote', 'recordedByUid', 'updatedAt']);
+      allow delete: if isValidId(attendanceId) && isGeneralManager();
+    }
+
+    match /group_chats/{groupId} {
+      allow get: if isValidId(groupId) && isSignedIn() && (existing().groupType != 'COACHES' || isStaff());
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(groupId) && isStaff() &&
+                       incoming().keys().hasAll(['title', 'groupType', 'createdByUid', 'createdAt']) &&
+                       incoming().keys().hasOnly(['title', 'groupType', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       isValidGroupChat(incoming()) &&
+                       incoming().createdByUid == request.auth.uid;
+      allow update: if isSignedIn() && isValidId(groupId) && isStaff() &&
+                       isValidGroupChat(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'updatedAt']);
+      allow delete: if isValidId(groupId) && isGeneralManager();
+
+      match /messages/{messageId} {
+        allow get: if isValidId(groupId) && isValidId(messageId) && isSignedIn();
+        allow list: if isValidId(groupId) && isSignedIn();
+        allow create: if isSignedIn() && isValidId(groupId) && isValidId(messageId) &&
+                         incoming().keys().hasAll(['senderUid', 'senderName', 'senderRole', 'text', 'moderated', 'createdAt']) &&
+                         incoming().keys().hasOnly(['senderUid', 'senderName', 'senderRole', 'text', 'attachmentName', 'attachmentType', 'moderated', 'reportedByUid', 'createdAt']) &&
+                         isValidGroupMessage(incoming()) &&
+                         incoming().senderUid == request.auth.uid &&
+                         incoming().moderated == false;
+        allow update: if isSignedIn() && isValidId(groupId) && isValidId(messageId) &&
+                         isValidGroupMessage(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().senderUid == existing().senderUid &&
+                         (
+                           (isAcademyAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['moderated', 'reportedByUid'])) ||
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['reportedByUid']) && incoming().reportedByUid == request.auth.uid)
+                         );
+        allow delete: if isValidId(groupId) && isValidId(messageId) && isAcademyAdmin();
+      }
+    }
+
+    match /private_messages/{threadId} {
+      allow get: if isValidId(threadId) && isSignedIn() && (request.auth.uid in existing().participantUids);
+      allow list: if isSignedIn() && (request.auth.uid in existing().participantUids);
+      allow create: if isSignedIn() && isValidId(threadId) &&
+                       incoming().keys().hasAll(['participantUids', 'participantNames', 'subject', 'lastMessage', 'createdAt']) &&
+                       incoming().keys().hasOnly(['participantUids', 'participantNames', 'subject', 'lastMessage', 'createdAt', 'updatedAt']) &&
+                       isValidPrivateThread(incoming()) &&
+                       (request.auth.uid in incoming().participantUids);
+      allow update: if isSignedIn() && isValidId(threadId) &&
+                       (request.auth.uid in existing().participantUids) &&
+                       isValidPrivateThread(incoming()) &&
+                       incoming().participantUids == existing().participantUids &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'updatedAt']);
+      allow delete: if isValidId(threadId) && isGeneralManager();
+
+      match /messages/{messageId} {
+        allow get: if isValidId(threadId) && isValidId(messageId) && isSignedIn() && (request.auth.uid in existing().participantUids);
+        allow list: if isValidId(threadId) && isSignedIn() && (request.auth.uid in existing().participantUids);
+        allow create: if isSignedIn() && isValidId(threadId) && isValidId(messageId) &&
+                         incoming().keys().hasAll(['threadId', 'participantUids', 'senderUid', 'senderName', 'text', 'readFlag', 'createdAt']) &&
+                         incoming().keys().hasOnly(['threadId', 'participantUids', 'senderUid', 'senderName', 'text', 'attachmentName', 'readFlag', 'createdAt']) &&
+                         isValidPrivateMessage(incoming()) &&
+                         incoming().threadId == threadId &&
+                         incoming().senderUid == request.auth.uid &&
+                         (request.auth.uid in incoming().participantUids);
+        allow update: if isSignedIn() && isValidId(threadId) && isValidId(messageId) &&
+                         (request.auth.uid in existing().participantUids) &&
+                         isValidPrivateMessage(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().senderUid == existing().senderUid &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['readFlag']);
+        allow delete: if false;
+      }
+    }
+
+    match /announcements/{announcementId} {
+      allow get: if isValidId(announcementId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(announcementId) && isStaff() &&
+                       incoming().keys().hasAll(['title', 'body', 'category', 'authorUid', 'authorName', 'createdAt']) &&
+                       incoming().keys().hasOnly(['title', 'body', 'category', 'authorUid', 'authorName', 'createdAt']) &&
+                       isValidAnnouncement(incoming()) &&
+                       incoming().authorUid == request.auth.uid;
+      allow update: if false;
+      allow delete: if isValidId(announcementId) && isAcademyAdmin();
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && (isAcademyAdmin() || existing().userId == request.auth.uid);
+      allow list: if isAcademyAdmin() || existing().userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(notificationId) &&
+                       incoming().keys().hasAll(['userId', 'title', 'body', 'type', 'readFlag', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'title', 'body', 'type', 'readFlag', 'createdAt']) &&
+                       isValidNotification(incoming()) &&
+                       (isStaff() || incoming().userId == request.auth.uid);
+      allow update: if isSignedIn() && isValidId(notificationId) &&
+                       existing().userId == request.auth.uid &&
+                       isValidNotification(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().userId == existing().userId &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['readFlag']);
+      allow delete: if isValidId(notificationId) && (existing().userId == request.auth.uid || isGeneralManager());
+    }
+
+    match /documents/{documentId} {
+      allow get: if isValidId(documentId) && (isAcademyAdmin() || isFinancialAdmin() || existing().userId == request.auth.uid);
+      allow list: if isAcademyAdmin() || isFinancialAdmin() || existing().userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(documentId) && (isAcademyAdmin() || isFinancialAdmin()) &&
+                       incoming().keys().hasAll(['documentNumber', 'userId', 'memberId', 'recipientName', 'documentType', 'title', 'issuingAuthority', 'issueDate', 'verificationCode', 'docStatus', 'issuedByUid', 'createdAt']) &&
+                       incoming().keys().hasOnly(['documentNumber', 'userId', 'memberId', 'recipientName', 'documentType', 'title', 'issuingAuthority', 'issueDate', 'verificationCode', 'docStatus', 'issuedByUid', 'createdAt', 'updatedAt']) &&
+                       isValidAcademyDocument(incoming());
+      allow update: if isSignedIn() && isValidId(documentId) && (isAcademyAdmin() || isFinancialAdmin()) &&
+                       isValidAcademyDocument(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().documentNumber == existing().documentNumber &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['docStatus', 'updatedAt']);
+      allow delete: if isValidId(documentId) && isGeneralManager();
+    }
+
+    match /document_verification/{verificationCode} {
+      allow get: if isValidId(verificationCode) && isSignedIn();
+      allow list: if isAcademyAdmin() || isFinancialAdmin();
+      allow create: if isSignedIn() && isValidId(verificationCode) && (isAcademyAdmin() || isFinancialAdmin()) &&
+                       incoming().keys().hasAll(['documentNumber', 'documentType', 'docStatus', 'issueDate', 'issuingAuthority', 'createdAt']) &&
+                       incoming().keys().hasOnly(['documentNumber', 'documentType', 'docStatus', 'issueDate', 'issuingAuthority', 'createdAt', 'updatedAt']) &&
+                       isValidDocumentVerification(incoming());
+      allow update: if isSignedIn() && isValidId(verificationCode) && (isAcademyAdmin() || isFinancialAdmin()) &&
+                       isValidDocumentVerification(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['docStatus', 'updatedAt']);
+      allow delete: if isValidId(verificationCode) && isGeneralManager();
+    }
+
+    match /academy_settings/{settingId} {
+      allow get: if isValidId(settingId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(settingId) && isGeneralManager() &&
+                       incoming().keys().hasAll(['academyNameAr', 'academyNameEn', 'branchName', 'annualFeeMad', 'monthlyFeeMad', 'specialFeeMad', 'offlineGraceHours', 'cndpPolicyVersion', 'facialAccessEnabled', 'updatedByUid', 'createdAt']) &&
+                       incoming().keys().hasOnly(['academyNameAr', 'academyNameEn', 'branchName', 'annualFeeMad', 'monthlyFeeMad', 'specialFeeMad', 'offlineGraceHours', 'cndpPolicyVersion', 'facialAccessEnabled', 'mainColorHex', 'secondaryColorHex', 'accentColorHex', 'themeMode', 'splashTitle', 'splashSubtitle', 'welcomeMessageAr', 'welcomeMessageEn', 'logoBase64', 'splashBgBase64', 'contactPhone', 'contactWhatsapp', 'contactEmail', 'contactAddress', 'contactSocial', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                       isValidAcademySettings(incoming());
+      allow update: if isSignedIn() && isValidId(settingId) && isGeneralManager() &&
+                       isValidAcademySettings(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['academyNameAr', 'academyNameEn', 'branchName', 'annualFeeMad', 'monthlyFeeMad', 'specialFeeMad', 'offlineGraceHours', 'cndpPolicyVersion', 'facialAccessEnabled', 'mainColorHex', 'secondaryColorHex', 'accentColorHex', 'themeMode', 'splashTitle', 'splashSubtitle', 'welcomeMessageAr', 'welcomeMessageEn', 'logoBase64', 'splashBgBase64', 'contactPhone', 'contactWhatsapp', 'contactEmail', 'contactAddress', 'contactSocial', 'updatedByUid', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /branding_history/{historyId} {
+      allow get: if isValidId(historyId) && isAcademyAdmin();
+      allow list: if isAcademyAdmin();
+      allow create: if isSignedIn() && isValidId(historyId) && isGeneralManager() &&
+                       incoming().keys().hasAll(['actorUid', 'actorName', 'actionType', 'summary', 'mainColorHex', 'secondaryColorHex', 'accentColorHex', 'themeMode', 'academyNameAr', 'academyNameEn', 'createdAt']) &&
+                       incoming().keys().hasOnly(['actorUid', 'actorName', 'actionType', 'summary', 'mainColorHex', 'secondaryColorHex', 'accentColorHex', 'themeMode', 'academyNameAr', 'academyNameEn', 'createdAt']) &&
+                       isValidBrandingHistory(incoming()) &&
+                       incoming().actorUid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    match /training_categories/{categoryId} {
+      allow get: if isValidId(categoryId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(categoryId) && isGeneralManager() &&
+                       incoming().keys().hasAll(['nameAr', 'nameEn', 'monthlyFeeMad', 'status', 'createdByUid', 'createdAt']) &&
+                       incoming().keys().hasOnly(['nameAr', 'nameEn', 'description', 'monthlyFeeMad', 'status', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       isValidTrainingCategory(incoming());
+      allow update: if isSignedIn() && isValidId(categoryId) && isGeneralManager() &&
+                       isValidTrainingCategory(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['nameAr', 'nameEn', 'description', 'monthlyFeeMad', 'status', 'updatedAt']);
+      allow delete: if isValidId(categoryId) && isGeneralManager();
+    }
+
+    match /belt_levels/{beltId} {
+      allow get: if isValidId(beltId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(beltId) && isGeneralManager() &&
+                       incoming().keys().hasAll(['nameAr', 'nameEn', 'colorHex', 'sortOrder', 'createdByUid', 'createdAt']) &&
+                       incoming().keys().hasOnly(['nameAr', 'nameEn', 'colorHex', 'sortOrder', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       isValidBeltLevel(incoming());
+      allow update: if isSignedIn() && isValidId(beltId) && isGeneralManager() &&
+                       isValidBeltLevel(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['nameAr', 'nameEn', 'colorHex', 'sortOrder', 'updatedAt']);
+      allow delete: if isValidId(beltId) && isGeneralManager();
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && isAcademyAdmin();
+      allow list: if isAcademyAdmin();
+      allow create: if isSignedIn() && isValidId(logId) && isStaff() &&
+                       incoming().keys().hasAll(['actorUid', 'actorName', 'actorRole', 'action', 'targetCollection', 'targetId', 'details', 'createdAt']) &&
+                       incoming().keys().hasOnly(['actorUid', 'actorName', 'actorRole', 'action', 'targetCollection', 'targetId', 'details', 'createdAt']) &&
+                       isValidAuditLog(incoming()) &&
+                       incoming().actorUid == request.auth.uid;
+      allow update, delete: if false;
+    }
+  }
+}

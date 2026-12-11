@@ -1,0 +1,6 @@
+{
+  "name": "Black Wolf",
+  "description": "Smart mobile platform for the Black Wolf National Academy of Chinese Martial Arts: membership cards, NFC/QR access control, schedules, attendance, finances, messaging, and admin dashboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
