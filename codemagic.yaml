@@ -1,13 +1,30 @@
+
 workflows:
   android-workflow:
-    name: Android Workflow
-    instance_type: mac_mini_m1
+    name: Black Wolf Academy - Android
     max_build_duration: 60
+    instance_type: mac_mini_m1
+
     environment:
-      java: 17
+      flutter: stable
+
     scripts:
-      - name: Build APK
+      - name: Check Flutter project
         script: |
-          ./gradlew assembleDebug
+          if [ ! -f pubspec.yaml ]; then
+            echo "ERROR: pubspec.yaml not found!"
+            exit 1
+          fi
+
+      - name: Get Flutter dependencies
+        script: |
+          flutter pub get
+
+      - name: Build Android APK
+        script: |
+          flutter build apk --debug
+
     artifacts:
-      - app/build/outputs/apk/debug/*.apk
+      - build/app/outputs/flutter-apk/*.apk
+      - flutter_drive.log
+      
