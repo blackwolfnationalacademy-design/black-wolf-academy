@@ -3,28 +3,24 @@ workflows:
   android-workflow:
     name: Black Wolf Academy - Android
     max_build_duration: 60
-    instance_type: mac_mini_m1
-
-    environment:
-      flutter: stable
+    instance_type: linux_x2
 
     scripts:
-      - name: Check Flutter project
+      - name: Check Android project
         script: |
-          if [ ! -f pubspec.yaml ]; then
-            echo "ERROR: pubspec.yaml not found!"
+          if [ ! -f gradlew ]; then
+            echo "ERROR: Gradle wrapper not found!"
             exit 1
           fi
 
-      - name: Get Flutter dependencies
+      - name: Set Gradle permissions
         script: |
-          flutter pub get
+          chmod +x gradlew
 
       - name: Build Android APK
         script: |
-          flutter build apk --debug
+          ./gradlew :app:assembleDebug
 
     artifacts:
-      - build/app/outputs/flutter-apk/*.apk
-      - flutter_drive.log
+      - app/build/outputs/apk/debug/*.apk
       
