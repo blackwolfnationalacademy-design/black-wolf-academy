@@ -1,7 +1,7 @@
 
 workflows:
   android-workflow:
-    name: Black Wolf Academy - Android Build
+    name: Black Wolf Academy - Android
     max_build_duration: 120
     instance_type: mac_mini_m2
 
@@ -12,40 +12,35 @@ workflows:
       - name: Check Flutter project
         script: |
           if [ ! -f pubspec.yaml ]; then
-            echo "ERROR: pubspec.yaml not found."
+            echo "ERROR: pubspec.yaml not found"
             exit 1
           fi
 
           if [ ! -d android ]; then
-            echo "ERROR: Android folder not found."
+            echo "ERROR: Android folder not found"
             exit 1
           fi
 
-      - name: Configure Android
-        script: |
-          mkdir -p android
-          echo "flutter.sdk=$HOME/programs/flutter" > android/local.properties
-
-      - name: Get Flutter dependencies
+      - name: Install dependencies
         script: |
           flutter pub get
 
-      - name: Check Flutter configuration
+      - name: Check project
         script: |
           flutter doctor -v
+          flutter analyze --no-pub
 
-      - name: Build Android APK
+      - name: Build APK
         script: |
-          flutter build apk --debug
+          flutter build apk --release
+
+      - name: Build AAB
+        script: |
+          flutter build appbundle --release
 
     artifacts:
       - build/app/outputs/flutter-apk/*.apk
+      - build/app/outputs/bundle/release/*.aab
       - flutter_drive.log
       - /tmp/*.log
-
-    publishing:
-      email:
-        notify:
-          success: true
-          failure: true
-          
+      
